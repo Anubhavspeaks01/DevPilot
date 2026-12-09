@@ -13,7 +13,12 @@ from app.core.config import Settings
 from app.core.exceptions import AppError
 from github.issues import DEMO_REPO_URL
 from sandbox.docker_manager import DockerManager
-from sandbox.executor import SandboxTestReport, detect_test_framework, parse_pytest_output
+from sandbox.executor import (
+    SandboxExecutor,
+    SandboxTestReport,
+    detect_test_framework,
+    parse_pytest_output,
+)
 
 
 def test_docker_manager_hardened_command_flags(tmp_path: Path) -> None:
@@ -225,3 +230,63 @@ def test_langgraph_self_repair_stops_after_max_three_attempts(tmp_path: Path) ->
     assert final_state["repair_attempts"] == 3
     assert final_state["status"] == "failed"
     assert "3 repair attempts" in (final_state.get("error_message") or "")
+
+
+def test_detect_framework_skips_pytest_for_js_repo_without_test_script(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text(
+        '{"name": "portfolio", "scripts": {"build": "next build", "lint": "eslint ."}}',
+        encoding="utf-8",
+    )
+    framework, cmd = detect_test_framework(tmp_path)
+    assert framework == "none"
+    assert cmd == []
+
+    executor = SandboxExecutor(Settings(database_url="sqlite://", workspace_root=str(tmp_path)))
+    report = executor.run_tests(tmp_path)
+    assert report.success is True
+    assert report.framework == "none"
+    assert report.failed == 0
+
+
+def test_llm_client_retries_on_http_429() -> None:
+    client = LLMClient(
+        Settings(database_url="sqlite://", llm_provider="gemini", gemini_api_key="test-key")
+    )
+    rate_limit_resp = MagicMock(status_code=429, headers={})
+    ok_resp = MagicMock(status_code=200, headers={})
+    ok_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": (
+                                '{"problem_description":"x","root_cause_hypothesis":"y",'
+                                '"implementation_steps":[],"files_to_modify":[],'
+                                '"tests_to_create_or_update":[],"potential_risks":[]}'
+                            )
+                        }
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+    }
+
+    with (
+        patch("agents.llm.time.sleep") as mock_sleep,
+        patch("agents.llm.httpx.Client") as mock_http,
+    ):
+        mock_http.return_value.__enter__.return_value.post.side_effect = [
+            rate_limit_resp,
+            ok_resp,
+        ]
+        plan, usage = client.generate_structured(
+            system_prompt="sys",
+            user_prompt="usr",
+            response_model=ImplementationPlan,
+        )
+
+    assert plan.problem_description == "x"
+    assert usage.total_tokens == 15
+    mock_sleep.assert_called_once()

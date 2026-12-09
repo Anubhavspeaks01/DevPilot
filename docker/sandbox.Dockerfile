@@ -10,7 +10,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir pytest pytest-asyncio ruff
+RUN pip install --no-cache-dir pytest pytest-asyncio ruff fastapi pydantic httpx
 
 RUN useradd --create-home --uid 10001 sandbox \
     && mkdir -p /workspace \

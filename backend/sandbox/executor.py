@@ -51,16 +51,24 @@ class SandboxTestReport:
         }
 
 
+def _has_python_tests(workspace_path: Path) -> bool:
+    for path in workspace_path.rglob("*.py"):
+        if any(part in {".git", "node_modules", ".venv", "venv"} for part in path.parts):
+            continue
+        if path.name.startswith("test_") or path.name.endswith("_test.py"):
+            return True
+    return False
+
+
 def detect_test_framework(workspace_path: Path) -> tuple[str, list[str]]:
     """Detect the repository's primary test framework and return (name, command)."""
     pyproject = workspace_path / "pyproject.toml"
     pytest_ini = workspace_path / "pytest.ini"
-    tests_dir = workspace_path / "tests"
-    has_python_tests = tests_dir.is_dir() and any(tests_dir.rglob("test_*.py"))
+    has_python_tests = _has_python_tests(workspace_path)
 
     if pyproject.is_file():
         content = pyproject.read_text(encoding="utf-8", errors="ignore").lower()
-        if "pytest" in content or pytest_ini.is_file() or has_python_tests:
+        if "pytest" in content and (pytest_ini.is_file() or has_python_tests):
             return "pytest", ["python", "-m", "pytest", "-v", "--tb=short"]
 
     if pytest_ini.is_file() or has_python_tests:
@@ -71,17 +79,18 @@ def detect_test_framework(workspace_path: Path) -> tuple[str, list[str]]:
         try:
             pkg = json.loads(package_json.read_text(encoding="utf-8"))
             scripts = pkg.get("scripts") or {}
-            test_script = str(scripts.get("test") or "")
+            test_script = str(scripts.get("test") or "").strip()
             if "vitest" in test_script:
                 return "vitest", ["npm", "test", "--", "--run"]
             if "jest" in test_script:
                 return "jest", ["npm", "test", "--", "--watchAll=false"]
-            if test_script:
+            if test_script and "no test specified" not in test_script.lower():
                 return "npm", ["npm", "test"]
+            return "none", []
         except Exception:
-            pass
+            return "none", []
 
-    return "pytest", ["python", "-m", "pytest", "-v", "--tb=short"]
+    return "none", []
 
 
 def parse_pytest_output(
@@ -130,6 +139,23 @@ class SandboxExecutor:
         """Detect framework, execute tests inside Docker sandbox, and parse results."""
         ws = Path(workspace_path).resolve()
         framework, command = detect_test_framework(ws)
+        if framework == "none":
+            return SandboxTestReport(
+                framework="none",
+                command=[],
+                exit_code=0,
+                total_tests=0,
+                passed=0,
+                failed=0,
+                failing_tests=[],
+                execution_logs=(
+                    "No automated test suite configured in repository; "
+                    "skipping test execution (0 failures)."
+                ),
+                timed_out=False,
+                container_name="",
+            )
+
         raw: ContainerExecutionResult = self.docker.run_in_container(ws, command)
 
         combined_logs = "\n".join(

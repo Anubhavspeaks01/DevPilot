@@ -18,6 +18,17 @@ import app.models  # noqa: E402, F401
 from app.core.config import Settings, get_settings  # noqa: E402
 from app.database.session import Base, get_db  # noqa: E402
 from main import create_app  # noqa: E402
+from pydantic_settings import SettingsConfigDict  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolate_settings_from_local_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent unit tests from reading developer secrets from the local .env file."""
+    monkeypatch.setattr(
+        Settings,
+        "model_config",
+        SettingsConfigDict(env_file=None, extra="ignore"),
+    )
 
 
 @pytest.fixture()

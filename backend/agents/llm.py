@@ -1,6 +1,7 @@
 """Unified LLM client supporting OpenAI, OpenAI-compatible, and Gemini APIs."""
 
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -71,6 +72,37 @@ class LLMClient:
             else "https://api.openai.com/v1"
         )
         self.gemini_api_key = settings.gemini_api_key
+
+    def _post_with_retry(
+        self,
+        client: httpx.Client,
+        url: str,
+        *,
+        json_payload: dict[str, Any],
+        headers: dict[str, str] | None = None,
+        max_retries: int = 3,
+    ) -> httpx.Response:
+        """POST to LLM provider with exponential backoff on HTTP 429/503."""
+        resp: httpx.Response | None = None
+        for attempt in range(max_retries + 1):
+            resp = client.post(url, headers=headers, json=json_payload)
+            if resp.status_code not in {429, 503} or attempt == max_retries:
+                return resp
+            retry_after = resp.headers.get("Retry-After")
+            if retry_after and retry_after.isdigit():
+                delay = min(float(retry_after), 25.0)
+            else:
+                delay = min(2.5 * (2**attempt), 20.0)
+            logger.warning(
+                "llm_rate_limited_retrying",
+                provider=self.provider,
+                status_code=resp.status_code,
+                attempt=attempt + 1,
+                delay_seconds=delay,
+            )
+            time.sleep(delay)
+        assert resp is not None
+        return resp
 
     def _ensure_configured(self) -> None:
         if self.provider == "gemini" and not self.gemini_api_key:
@@ -153,8 +185,11 @@ class LLMClient:
             ],
         }
         with httpx.Client(timeout=60.0) as client:
-            resp = client.post(
-                f"{self.openai_base_url}/chat/completions", headers=headers, json=payload
+            resp = self._post_with_retry(
+                client,
+                f"{self.openai_base_url}/chat/completions",
+                headers=headers,
+                json_payload=payload,
             )
         if resp.status_code >= 400:
             raise AppError(
@@ -209,8 +244,11 @@ class LLMClient:
                     "tools": openai_tools,
                     "messages": messages,
                 }
-                resp = client.post(
-                    f"{self.openai_base_url}/chat/completions", headers=headers, json=payload
+                resp = self._post_with_retry(
+                    client,
+                    f"{self.openai_base_url}/chat/completions",
+                    headers=headers,
+                    json_payload=payload,
                 )
                 if resp.status_code >= 400:
                     raise AppError(
@@ -262,7 +300,7 @@ class LLMClient:
             },
         }
         with httpx.Client(timeout=60.0) as client:
-            resp = client.post(url, json=payload)
+            resp = self._post_with_retry(client, url, json_payload=payload)
         if resp.status_code >= 400:
             raise AppError(
                 f"Gemini API returned HTTP {resp.status_code}",
@@ -310,7 +348,7 @@ class LLMClient:
                     "tools": [{"functionDeclarations": declarations}],
                     "generationConfig": {"temperature": 0.1},
                 }
-                resp = client.post(url, json=payload)
+                resp = self._post_with_retry(client, url, json_payload=payload)
                 if resp.status_code >= 400:
                     raise AppError(
                         f"Gemini API returned HTTP {resp.status_code}",
