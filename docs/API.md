@@ -1,33 +1,33 @@
-# DevPilot API Documentation
+# DevPilot API Reference
 
 Base URL: `http://localhost:8000`
 
-## Health & Platform (Phase 1)
-- `GET /api/health` — Liveness probe returning service metadata and version.
-- `GET /api/health/ready` — Readiness probe checking database and Redis connectivity.
-- `GET /api/dashboard/summary` — Aggregated counts of connected repositories and task statuses (`total_repositories`, `total_tasks`, `completed_tasks`, `failed_tasks`, `running_tasks`, `recent_tasks`).
+## Health & Platform
+- `GET /api/health` — Liveness probe returning service metadata and integration flags (`github_configured`, `llm_configured`).
+- `GET /api/health/ready` — Readiness probe verifying database and Redis connectivity.
+- `GET /api/dashboard/summary` — Aggregated counts of connected repositories and task states (`total_repositories`, `total_tasks`, `completed_tasks`, `failed_tasks`, `running_tasks`, `recent_tasks`).
 
-## Authentication (Phase 2)
-- `POST /api/auth/github` — Initiate GitHub OAuth flow.
-- `GET /api/auth/callback` — Handle OAuth callback and issue session token.
-- `GET /api/auth/me` — Return current authenticated user profile (never exposes GitHub access tokens).
+## Authentication
+- `POST /api/auth/github` — Initiate GitHub OAuth flow or issue a local demo session.
+- `GET /api/auth/callback` — Exchange OAuth code, encrypt GitHub access token at rest, and issue a session token.
+- `GET /api/auth/me` — Return the authenticated user profile (never exposes access tokens).
 
-## Repositories (Phase 2)
-- `GET /api/repositories` — List connected repositories for current user.
-- `POST /api/repositories/connect` — Validate URL and connect a GitHub repository.
+## Repositories & Issues
+- `GET /api/repositories` — List connected repositories for the authenticated user.
+- `POST /api/repositories/connect` — Validate GitHub HTTPS URL and connect a repository (or demo repo).
 - `GET /api/repositories/{id}` — Retrieve repository details.
-- `GET /api/repositories/{id}/issues` — Fetch open GitHub issues with search/filter parameters.
+- `GET /api/repositories/{id}/issues` — Fetch and filter repository issues (`q`, `label`, `state`).
 
-## Tasks & Execution (Phase 4–7)
-- `POST /api/tasks` — Enqueue a new autonomous issue-resolution task.
-- `GET /api/tasks` — List tasks with status filtering.
+## Tasks & Execution
+- `POST /api/tasks` — Create and enqueue an autonomous issue-resolution task.
+- `GET /api/tasks` — List tasks for the current user's repositories.
 - `GET /api/tasks/{id}` — Get task details and node execution timeline (`agent_runs`).
-- `POST /api/tasks/{id}/cancel` — Request cancellation of a running task.
-- `GET /api/tasks/{id}/events` — Server-Sent Events (SSE) stream for real-time task progress.
-- `GET /api/tasks/{id}/changes` — List modified/added/deleted files and unified diffs.
+- `POST /api/tasks/{id}/cancel` — Request cancellation of a pending or running task.
+- `GET /api/tasks/{id}/events` — Server-Sent Events (SSE) stream for real-time task updates.
+- `GET /api/tasks/{id}/changes` — List modified, added, and deleted files with unified diffs.
 - `GET /api/tasks/{id}/tests` — Retrieve sandbox test run summaries and execution logs.
-- `GET /api/tasks/{id}/pull-request` — Retrieve created Pull Request metadata and review summary.
+- `GET /api/tasks/{id}/pull-request` — Retrieve Pull Request metadata and code review summary.
 
-## Evaluation & Benchmarking (Phase 7)
-- `GET /api/eval/dataset` — Return curated sample GitHub issues benchmark dataset.
-- `GET /api/eval/metrics` — Compute and return real-run performance metrics (resolution rate, test pass rate, PR rate, average duration, repair rate, token usage, estimated cost).
+## Evaluation
+- `GET /api/eval/dataset` — List curated sample issues used for benchmarking.
+- `GET /api/eval/metrics` — Compute agent metrics (resolution rate, test pass rate, PR rate, average duration, repair success rate, token usage, estimated cost) strictly from persisted runs.

@@ -85,7 +85,7 @@ export default function LandingPage() {
       {/* Hero Section */}
       <section className="mx-auto max-w-4xl text-center">
         <Badge variant="accent" className="mb-5">
-          Autonomous Engineering Platform • Phase 1 Foundation
+          Issue-to-PR Automation • Sandboxed Execution
         </Badge>
         <h1
           id="main-content"
@@ -160,8 +160,8 @@ export default function LandingPage() {
               <CardTitle>Modular Monolith Architecture</CardTitle>
             </div>
             <CardDescription>
-              Built for reliability, observability, and clean two-developer ownership without
-              premature microservices.
+              Single FastAPI service paired with an isolated Redis worker so API requests never
+              block on container runs.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-[var(--text-secondary)]">
@@ -217,8 +217,7 @@ export default function LandingPage() {
           Ready to automate your first issue-to-PR workflow?
         </h2>
         <p className="mx-auto mt-2 max-w-xl text-sm text-[var(--text-secondary)]">
-          Inspect live platform health, database connectivity, and workspace readiness in the
-          DevPilot Dashboard.
+          Check worker readiness, connect a repository, and monitor live runs from the dashboard.
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link

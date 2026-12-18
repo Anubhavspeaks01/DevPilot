@@ -182,8 +182,8 @@ export default function DashboardPage() {
                 />
                 <p className="mt-2 text-sm font-medium">No repositories connected yet</p>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Connect a GitHub repository in Phase 2 to list open issues and trigger DevPilot
-                  runs.
+                  Connect a GitHub repository from the Repositories page to browse open issues and
+                  start a run.
                 </p>
               </div>
             ) : (
